@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/url"
 	"strings"
 
@@ -40,6 +40,11 @@ func Connect(ctx context.Context, config config.DBConfig) (*pgxpool.Pool, error)
 		return nil, err
 	}
 
-	log.Printf("connected to database %s on %s:%s", config.Name, config.Host, config.Port)
+	slog.Info("connected to database",
+		"name", config.Name,
+		"host", config.Host,
+		"port", config.Port,
+	)
+
 	return pool, nil
 }
