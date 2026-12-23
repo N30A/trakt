@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/N30A/trakt/internal/api"
 	"github.com/N30A/trakt/internal/auth"
 	"github.com/N30A/trakt/internal/config"
 	"github.com/N30A/trakt/internal/database"
@@ -51,7 +52,7 @@ func main() {
 	authService := auth.NewAuthService(userRepo, jwtService)
 
 	servers := []server.Server{
-		NewAPIServer(deviceRepo, positionService, authService),
+		api.NewAPIServer(deviceRepo, positionService, authService),
 		osmand.New(positionService),
 	}
 
