@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"sync"
@@ -29,8 +30,7 @@ var (
 )
 
 func main() {
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -51,8 +51,15 @@ func main() {
 	jwtService := auth.NewJWTService(cfg)
 	authService := auth.NewAuthService(userRepo, jwtService)
 
+	router := api.NewRouter(deviceRepo, positionService, authService)
+
+	go func() {
+		if err := router.ListenAndServe(); err != nil {
+			slog.Error("failed to start api", "error", err)
+		}
+	}()
+
 	servers := []server.Server{
-		api.NewAPIServer(deviceRepo, positionService, authService),
 		osmand.New(positionService),
 	}
 
@@ -70,9 +77,16 @@ func main() {
 
 	select {
 	case err := <-errChan:
-		log.Printf("startup failed: %v\n", err)
+		log.Printf("server startup failed: %v\n", err)
 		exitCode = 1
-	case <-signals:
+	default:
+	}
+
+	<-ctx.Done()
+	stop() // reactivate force interrupt
+
+	if err := router.Shutdown(); err != nil {
+		slog.Error("failed to gracefully shutdown api", "error", err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
@@ -84,8 +98,7 @@ func main() {
 	}
 
 	wg.Wait()
-
-	log.Println("closing database connection")
+	slog.Info("closing database connection")
 	pool.Close()
 	poolCancel()
 	os.Exit(exitCode)
